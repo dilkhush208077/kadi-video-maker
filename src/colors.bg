@@ -1,0 +1,199 @@
+import React from 'react';
+import {
+  AbsoluteFill,
+  Audio,
+  Series,
+  interpolate,
+  spring,
+  staticFile,
+  useCurrentFrame,
+  useVideoConfig,
+} from 'remotion';
+
+type Scene = {
+  id: string;
+  duration_sec: number;
+  visual_template: string;
+  screen_text?: string;
+  visual_data?: any;
+};
+
+type Props = {
+  meta: {
+    channel?: string;
+    colors?: { bg: string; text: string; accent: string; alert: string };
+  };
+  scenes: Scene[];
+};
+
+export const calculateMetadata = ({ props }: { props: Props }) => {
+  const totalSec = (props.scenes || []).reduce((sum, s) => sum + (s.duration_sec || 5), 0);
+  return { durationInFrames: Math.max(30, Math.round(totalSec * 30)) };
+};
+
+const SceneCard: React.FC<{ scene: Scene; colors: any }> = ({ scene, colors }) => {
+  const frame = useCurrentFrame();
+  const { fps } = useVideoConfig();
+  const pop = spring({ frame, fps, config: { damping: 14, stiffness: 120 } });
+  const fade = interpolate(frame, [0, 10], [0, 1], { extrapolateRight: 'clamp' });
+  const d = scene.visual_data || {};
+
+  return (
+    <AbsoluteFill
+      style={{
+        backgroundColor: colors.bg,
+        backgroundImage:
+          'linear-gradient(rgba(240,246,252,0.06) 1px, transparent 1px), linear-gradient(90deg, rgba(240,246,252,0.06) 1px, transparent 1px)',
+        backgroundSize: '48px 48px',
+        color: colors.text,
+        fontFamily: 'Noto Sans Devanagari, Inter, sans-serif',
+        padding: 80,
+        justifyContent: 'center',
+        alignItems: 'center',
+        textAlign: 'center',
+        opacity: fade,
+      }}
+    >
+      {/* Top Badge */}
+      <div
+        style={{
+          position: 'absolute',
+          top: 48,
+          left: 60,
+          fontSize: 28,
+          letterSpacing: 3,
+          color: colors.accent,
+          fontWeight: 700,
+        }}
+      >
+        {scene.id} • {scene.screen_text || ''}
+      </div>
+
+      {scene.visual_template === 'COUNTER' && (
+        <div style={{ transform: `scale(${0.85 + 0.15 * pop})` }}>
+          <div style={{ fontSize: 120, fontWeight: 900, color: colors.accent }}>
+            {d.prefix || ''}
+            {Math.round(
+              interpolate(frame, [0, 45], [d.from || 0, d.to || 0], { extrapolateRight: 'clamp' })
+            ).toLocaleString('en-IN')}
+          </div>
+          {d.badge && (
+            <div
+              style={{
+                display: 'inline-block',
+                marginTop: 32,
+                padding: '12px 28px',
+                backgroundColor: colors.alert,
+                color: '#fff',
+                fontSize: 34,
+                fontWeight: 800,
+                borderRadius: 8,
+              }}
+            >
+              {d.badge}
+            </div>
+          )}
+        </div>
+      )}
+
+      {scene.visual_template === 'FLOW_ARROWS' && (
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 28, justifyContent: 'center', alignItems: 'center' }}>
+          {(d.nodes || []).map((n: string, idx: number) => (
+            <React.Fragment key={idx}>
+              <div
+                style={{
+                  border: `3px solid ${colors.accent}`,
+                  padding: '28px 40px',
+                  borderRadius: 16,
+                  fontSize: 38,
+                  fontWeight: 700,
+                  backgroundColor: 'rgba(22,27,34,0.9)',
+                  transform: `translateY(${(1 - spring({ frame: frame - idx * 8, fps })) * 40}px)`,
+                }}
+              >
+                {n}
+              </div>
+              {idx < (d.nodes || []).length - 1 && (
+                <div style={{ fontSize: 48, color: colors.accent, fontWeight: 900 }}>→</div>
+              )}
+            </React.Fragment>
+          ))}
+        </div>
+      )}
+
+      {scene.visual_template === 'SPLIT_COMPARE' && (
+        <div style={{ display: 'flex', width: '90%', gap: 40, justifyContent: 'center' }}>
+          <div style={{ flex: 1, border: '2px solid #30363D', padding: 48, borderRadius: 20 }}>
+            <div style={{ fontSize: 32, opacity: 0.7 }}>{d.left_title}</div>
+            <div style={{ fontSize: 54, fontWeight: 800, marginTop: 20 }}>{d.left_value}</div>
+          </div>
+          <div style={{ flex: 1, border: `3px solid ${colors.alert}`, padding: 48, borderRadius: 20, backgroundColor: 'rgba(248,81,73,0.12)' }}>
+            <div style={{ fontSize: 32, color: colors.alert }}>{d.right_title}</div>
+            <div style={{ fontSize: 54, fontWeight: 800, marginTop: 20 }}>{d.right_value}</div>
+          </div>
+        </div>
+      )}
+
+      {scene.visual_template === 'HIGHLIGHT_DOC' && (
+        <div
+          style={{
+            maxWidth: '85%',
+            backgroundColor: '#F4F1EA',
+            color: '#111',
+            padding: 64,
+            borderRadius: 12,
+            textAlign: 'left',
+            transform: `scale(${0.92 + 0.08 * pop})`,
+          }}
+        >
+          <div style={{ fontSize: 28, fontWeight: 800, opacity: 0.6 }}>{d.doc_title}</div>
+          <div
+            style={{
+              fontSize: 48,
+              fontWeight: 800,
+              marginTop: 24,
+              lineHeight: 1.35,
+              backgroundColor: colors.accent,
+              padding: '8px 14px',
+              display: 'inline',
+            }}
+          >
+            {d.quote}
+          </div>
+        </div>
+      )}
+
+      {(!scene.visual_template || scene.visual_template === 'TITLE_CARD') && (
+        <div style={{ transform: `translateY(${(1 - pop) * 30}px)` }}>
+          <div style={{ fontSize: 82, fontWeight: 900, lineHeight: 1.2 }}>
+            {d.headline || scene.screen_text}
+          </div>
+          <div style={{ width: 220, height: 8, backgroundColor: colors.accent, margin: '36px auto' }} />
+          <div style={{ fontSize: 34, opacity: 0.75, letterSpacing: 2 }}>{d.subline || ''}</div>
+        </div>
+      )}
+    </AbsoluteFill>
+  );
+};
+
+export const BlueprintVideo: React.FC<Props> = ({ meta, scenes }) => {
+  const colors = meta?.colors || {
+    bg: '#0D1117',
+    text: '#F0F6FC',
+    accent: '#F5B700',
+    alert: '#F85149',
+  };
+
+  return (
+    <AbsoluteFill style={{ backgroundColor: colors.bg }}>
+      <Audio src={staticFile('voice.mp3')} />
+      <Series>
+        {scenes.map((scene) => (
+          <Series.Sequence key={scene.id} durationInFrames={Math.round((scene.duration_sec || 5) * 30)}>
+            <SceneCard scene={scene} colors={colors} />
+          </Series.Sequence>
+        ))}
+      </Series>
+    </AbsoluteFill>
+  );
+};
