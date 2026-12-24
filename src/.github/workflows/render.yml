@@ -1,0 +1,52 @@
+name: Render Kadi Video
+
+on:
+  workflow_dispatch:
+    inputs:
+      aspect_ratio:
+        description: 'Video Ratio'
+        required: true
+        default: '16:9'
+        type: choice
+        options:
+          - '16:9'
+          - '9:16'
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install system deps for Remotion & Hindi font
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y fonts-noto-core libnss3 libatk1.0-0 libcups2 libdrm2 libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libgbm1 libasound2t64 || sudo apt-get install -y fonts-noto-core libasound2
+
+      - name: Copy audio to public folder
+        run: |
+          mkdir -p public out
+          cp input/voice.mp3 public/voice.mp3
+
+      - name: Install Node packages
+        run: npm install
+
+      - name: Render Video
+        run: |
+          if [ "${{ inputs.aspect_ratio }}" = "9:16" ]; then
+            npm run render:9x16
+          else
+            npm run render:16x9
+          fi
+
+      - name: Upload MP4 Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: kadi-final-video
+          path: out/video.mp4
+          retention-days: 7
+          
